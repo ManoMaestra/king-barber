@@ -154,7 +154,7 @@ textarea{min-height:90px;resize:vertical}
 /* ====================== DATOS ====================== */
 const KEY='kingbarber_v1';
 const DEF={
-  clientes:[], ventas:[], gastos:[], citas:[], fotos:[], actividad:{}, productos:[], media:[], mensualidades:[],
+  clientes:[], ventas:[], gastos:[], citas:[], fotos:[], actividad:{}, productos:[], media:[], mensualidades:[], metas:[], metasArch:[],
   planes:[{id:'pm1',n:'Corte',p:35000,cortes:4,dias:30},{id:'pm2',n:'Corte + Barba',p:45000,cortes:4,dias:30}],
   trivia:{cur:null,usadas:[],ok:0,mal:0,dia:null,res:null},
   servicios:[{n:'Corte',p:10000},{n:'Corte + Barba',p:14000},{n:'Barba',p:6000},{n:'Corte niño',p:8000},{n:'Diseño / Líneas',p:3000}],
@@ -168,6 +168,8 @@ const DEF={
     msgCumple:'¡Feliz cumpleaños {nombre}! 🎉👑 De regalo en King Barber tienes 20% de descuento en tu corte este mes.',
     msgRecordatorio:'Hola {nombre}! 💈 Te recuerdo tu hora en King Barber mañana {fecha} a las {hora}. ¡Te espero! 👑',
     msgFiado:'Hola {nombre}! 👑 Te recuerdo que quedó pendiente {monto} en King Barber. Cuando puedas me transfieres 🙏💈',
+    refPct:50,
+    msgRef:'Hola {nombre}! 👑 Gracias por recomendar a {referido} en King Barber. Tu próximo corte tiene {pct}% de descuento 💈',
     msgMens:'Hola {nombre}! 👑 Tu mensualidad King Barber ({plan}) comienza el {inicio}. Son {cortes} cortes desde el {inicio} hasta el {fin}. ¡Te espero! 💈',
     msgSello:'¡Gracias {nombre}! 👑 Tu tarjeta King Barber:\n{sellos}\nLlevas {n} de {meta}. {falta}\nGuarda este número para agendar 💈'}
 };
@@ -269,7 +271,7 @@ function cumpleInputs(pre,v){const d=v?+v.slice(8,10):0,m=v?+v.slice(5,7):0;
   <select id="${pre}M"><option value="">Mes</option>${MES.map((x,i)=>`<option value="${i+1}" ${i+1===m?'selected':''}>${x}</option>`).join('')}</select></div>`}
 function cumpleVal(pre){const d=+val(pre+'D'),m=+val(pre+'M');return d&&m?`2000-${pad(m)}-${pad(d)}`:''}
 /* Corte = venta de servicio. No lo son los productos de la tienda ni el pago de una mensualidad. */
-const esCorte=v=>v.tipo!=='producto'&&v.tipo!=='mensualidad';
+const esCorte=v=>v.tipo!=='producto'&&v.tipo!=='mensualidad'&&v.tipo!=='otro';
 const ventaTotal=v=>(v.gratis?0:+v.monto||0)+(+v.propina||0);
 const pn=p=>p?(p.n+(p.det?' '+p.det:'')):'Producto';
 const prod=id=>db.productos.find(p=>p.id===id);
@@ -346,7 +348,7 @@ VIEWS.inicio=()=>{
   const bajos=[...db.inventario,...db.productos.map(x=>({...x,n:pn(x)}))].filter(i=>+i.stock<=+i.min);
   const p=pendientesWA();
   const nav=db.inventario.find(i=>i.id==='navajas');
-  return `
+  return `${cardMeta()}
   <div class="hero"><div><b>${hecho?'✅ Día registrado':'⚡ Registra algo hoy para seguir la racha'}</b><p>${s>0?`🔥 ${s} día${s>1?'s':''} de racha`:'Empieza tu racha hoy'}</p></div></div>
   <div class="card">
     <div class="between"><h3 style="margin:0">Racha semanal</h3><span class="pill gold">Récord ${bestStreak()} días</span></div>
@@ -355,7 +357,8 @@ VIEWS.inicio=()=>{
     ${triviaCard(hecho)}
   </div>
   <div class="grid2" style="margin-bottom:12px">
-    <div class="kpi big"><div class="l">Utilidad del mes</div><div class="v ${ingMes-gasMes>=0?'goldtxt':'neg'}">${money(ingMes-gasMes)}</div>${delta(RM.util,P.util,MP.txt)}</div>
+    <div class="kpi big"><div class="l">Te queda este mes</div><div class="v ${RM.util-RM.per>=0?'goldtxt':'neg'}">${money(RM.util-RM.per)}</div>
+      <div class="mut">Ventas ${money(ingMes)} − costos ${money(gasMes)} − personales ${money(RM.per)}</div>${delta(RM.util-RM.per,P.util-P.per,MP.txt)}</div>
     <div class="kpi"><div class="l">Hoy</div><div class="v">${money(ingHoy)}</div><div class="mut">${vHoy.length} venta${vHoy.length===1?'':'s'}</div></div>
     <div class="kpi"><div class="l">✂️ Cortes mes</div><div class="v">${RM.b.n}</div>${delta(RM.b.n,P.b.n,MP.txt)}</div>
     <div class="kpi"><div class="l">Ventas mes</div><div class="v pos">${money(ingMes)}</div>${delta(ingMes,P.ing,MP.txt)}</div>
@@ -510,7 +513,7 @@ VIEWS.finanzas=()=>{
     <div class="card"><h3>Productos más vendidos</h3>${Object.keys(pv).length?Object.entries(pv).sort((a,b)=>b[1].g-a[1].g).map(([k,v])=>`<div class="between mt"><span>${esc(k)} <span class="mut">×${v.u}</span></span><b>${money(v.g)} <span class="mut">ganancia</span></b></div>`).join(''):'<div class="empty">—</div>'}</div>
     <div class="card"><h3>👑 Mejores clientes</h3>${top.length?top.map(([k,v],i)=>`<div class="between mt"><span>${i+1}. ${esc(k)}</span><b>${money(v)}</b></div>`).join(''):'<div class="empty">—</div>'}</div>`;
   }else if(tab==='ventas'){
-    body=`${mesSel}<div class="grid2" style="margin-bottom:12px"><button class="btn" onclick="formVenta()">✂️ Servicio</button><button class="btn sec" onclick="formVentaProd()">👕 Producto</button></div>
+    body=`${mesSel}<div class="grid2" style="margin-bottom:12px"><button class="btn" onclick="formVenta()">✂️ Servicio</button><button class="btn sec" onclick="formVentaProd()">👕 Producto</button></div><button class="btn sec block" style="margin:-4px 0 12px" onclick="formOtro()">💵 Otro ingreso (ej: vendí una silla)</button>
     <div class="card"><div class="between"><h3 style="margin:0">Total</h3><b class="pos">${money(ing)}</b></div>${V.length?V.map(v=>`<div class="row" onclick="formVenta('${v.id}')"><div class="main"><b>${esc((cli(v.clienteId)||{}).nombre||'Sin cliente')}</b><span>${fmtD(v.fecha)} · ${esc(v.servicio)} · ${esc(v.pago)}${v.gratis?' · 🎁 gratis':''}</span></div><b class="pos">${money(ventaTotal(v))}</b></div>`).join(''):'<div class="empty">Sin ventas este mes</div>'}</div>`;
   }else if(tab==='costos'||tab==='personal'){
     const tipo=tab==='costos'?'negocio':'personal';const L=tipo==='negocio'?GN:GP;const tot=tipo==='negocio'?cos:per;
@@ -539,6 +542,8 @@ VIEWS.finanzas=()=>{
   }else{
     const kb=Math.round(new Blob([JSON.stringify(db)]).size/1024);
     body=`<div class="card"><h3>Servicios y precios</h3>${db.servicios.map((s,i)=>`<div class="row"><div class="main"><b>${esc(s.n)}</b></div><b>${money(s.p)}</b><button class="btn sm sec" onclick="formServ(${i})">Editar</button></div>`).join('')}<button class="btn sec block mt" onclick="formServ()">+ Servicio</button></div>
+    <div class="card"><h3>🤝 Referidos</h3><label style="margin-top:0">Descuento para quien recomienda (%)</label><input type="number" inputmode="numeric" value="${db.cfg.refPct}" onchange="db.cfg.refPct=Math.max(0,Math.min(100,+this.value||0));save()">
+      <label>Mensaje de agradecimiento</label><textarea rows="3" onchange="db.cfg.msgRef=this.value;save()">${esc(db.cfg.msgRef)}</textarea><div class="mut">Usa {nombre}, {referido}, {pct}</div></div>
     <div class="card"><h3>📅 Planes de mensualidad</h3>${db.planes.map((x,i)=>`<div class="row"><div class="main"><b>${esc(x.n)}</b><span>${x.cortes} cortes · ${x.dias} días</span></div><b>${money(x.p)}</b><button class="btn sm sec" onclick="formPlan(${i})">Editar</button></div>`).join('')}<button class="btn sec block mt" onclick="formPlan()">+ Plan</button>
       <label>Mensaje de mensualidad</label><textarea id="msgMens" rows="3" onchange="db.cfg.msgMens=this.value;save()">${esc(db.cfg.msgMens)}</textarea><div class="mut">Usa {nombre}, {plan}, {inicio}, {fin}, {cortes}</div></div>
     <div class="card"><h3>💾 Respaldo</h3><div class="mut">Tus datos viven en este teléfono (${kb} KB). Exporta un respaldo cada semana y guárdalo en Drive o mándatelo por WhatsApp. Incluye las fotos de los clientes${db.media.length?` (${db.media.length})`:''}.</div>
@@ -581,6 +586,7 @@ function cliOptions(sel){return `<option value="">— Sin cliente / nuevo —</o
 function quickMenu(){openSheet(`<h2 class="goldtxt">¿Qué registras?</h2><div class="quick">
   <button onclick="formVenta()"><span>✂️</span>Venta servicio</button>
   <button onclick="formVentaProd()"><span>👕</span>Venta producto</button>
+  <button onclick="formOtro()"><span>💵</span>Otro ingreso</button>
   <button onclick="formLlego()"><span>📦</span>Llegó mercadería</button>
   <button onclick="formCita()"><span>📅</span>Cita</button>
   <button onclick="formGasto('negocio')"><span>🧾</span>Costo negocio</button>
@@ -591,14 +597,15 @@ function quickMenu(){openSheet(`<h2 class="goldtxt">¿Qué registras?</h2><div c
 /* --- Venta --- */
 function formVenta(id,pre){
   if(id){const x=db.ventas.find(y=>y.id===id);if(x&&x.tipo==='producto')return formVentaProd(id);
+    if(x&&x.tipo==='otro')return formOtro(id);
     if(x&&x.tipo==='mensualidad'){toast('La mensualidad se edita desde la ficha del cliente');return verCliente(x.clienteId)}}
   const v=id?db.ventas.find(x=>x.id===id):{fecha:today(),pago:'Efectivo',propina:0,...(pre||{})};
   const sv=v.servicio||db.servicios[0]?.n;
   openSheet(`<h2 class="goldtxt">${id?'Editar venta':'Nueva venta'}</h2>
   ${id?'':`<div class="tabs"><div class="tab on">✂️ Servicio</div><div class="tab" onclick="formVentaProd(null,{clienteId:val('vC')})">👕 Producto</div></div>`}
   <label>Cliente</label><select id="vC" onchange="chkGratis()">${cliOptions(v.clienteId)}</select>
-  <div id="vNew" style="${v.clienteId?'display:none':''}"><div class="grid2"><div><label>Nombre (nuevo)</label><input id="vN" placeholder="Opcional"></div><div><label>WhatsApp</label><input id="vT" inputmode="tel" placeholder="9 1234 5678"></div></div><label>Cumpleaños (opcional)</label>${cumpleInputs('vB','')}</div>
-  <div id="vGr"></div><div id="vMs"></div><div id="vUlt"></div>
+  <div id="vNew" style="${v.clienteId?'display:none':''}"><div class="grid2"><div><label>Nombre (nuevo)</label><input id="vN" placeholder="Opcional"></div><div><label>WhatsApp</label><input id="vT" inputmode="tel" placeholder="9 1234 5678"></div></div><label>Cumpleaños (opcional)</label>${cumpleInputs('vB','')}<label>¿Viene recomendado por?</label>${refSelect('vR','')}</div>
+  <div id="vGr"></div><div id="vMs"></div><div id="vRf"></div><div id="vUlt"></div>
   <label>Servicio</label><div class="chips" id="vS">${db.servicios.map(s=>`<div class="chip ${s.n===sv?'on':''}" data-n="${esc(s.n)}" data-p="${s.p}" onclick="pickServ(this)">${esc(s.n)}<small>${money(s.p)}</small></div>`).join('')}</div>
   <div class="grid2"><div><label>Precio</label><input id="vM" type="number" inputmode="numeric" value="${v.monto??(db.servicios.find(s=>s.n===sv)||{}).p??''}"></div>
   <div><label>Propina</label><input id="vP" type="number" inputmode="numeric" value="${v.propina||''}" placeholder="0"></div></div>
@@ -613,24 +620,26 @@ function formVenta(id,pre){
   $('#vC').addEventListener('change',e=>$('#vNew').style.display=e.target.value?'none':'');
   chkGratis();
 }
-function chkGratis(){ultimoCorteVenta();chkMens();const c=val('vC');const e=$('#vGr'),g=$('#vG');if(!e||!g||g.dataset.edit)return;
+function chkGratis(){ultimoCorteVenta();chkMens();chkRef();const c=val('vC');const e=$('#vGr'),g=$('#vG');if(!e||!g||g.dataset.edit)return;
   const pr=c&&tieneTarjeta(c)?premioEn(proximo(c)):null;
   if(pr&&proximo(c)===meta()){e.innerHTML=`<div class="pill gold mt" style="display:inline-block">🎁 Corte ${meta()}: ${esc(pr.p)}</div>`;g.checked=true;g.dataset.auto=1}
   else if(pr){e.innerHTML=`<div class="pill gold mt" style="display:inline-block">🎁 Este corte (${proximo(c)}°) incluye: ${esc(pr.p)}</div>`;if(g.dataset.auto){g.checked=false;delete g.dataset.auto}}
   else{e.innerHTML='';if(g.dataset.auto){g.checked=false;delete g.dataset.auto}}}
 
-function pickServ(el){[...el.parentNode.children].forEach(c=>c.classList.remove('on'));el.classList.add('on');$('#vM').value=el.dataset.p}
+function pickServ(el){[...el.parentNode.children].forEach(c=>c.classList.remove('on'));el.classList.add('on');$('#vM').value=el.dataset.p;aplicarRef()}
 function saveVenta(id,citaId){
   if(id&&window._borrar){
     db.ventas=db.ventas.filter(x=>x.id!==id);
     db.inventario.forEach(i=>{if(+i.porCorte)i.stock=+i.stock+ +i.porCorte}); // devuelve la navaja descontada
     save();closeSheet();render();toast('🗑️ Venta eliminada');return}
   let cid=val('vC');
-  if(!cid&&val('vN')){const c={id:uid(),nombre:val('vN'),tel:val('vT'),cumple:cumpleVal('vB'),notas:'',alta:today()};db.clientes.push(c);cid=c.id}
+  if(!cid&&val('vN')){const c={id:uid(),nombre:val('vN'),tel:val('vT'),cumple:cumpleVal('vB'),notas:'',alta:today(),refPor:val('vR')};db.clientes.push(c);cid=c.id}
   const s=$('#vS .on'),p=$('#vPg .on');
   if(p&&p.textContent==='Fiado'&&!cid){toast('Para fiar, elige o crea el cliente');return}
   const o={clienteId:cid,servicio:s?s.dataset.n:'Servicio',monto:+val('vM')||0,propina:+val('vP')||0,pago:p?p.textContent:'Efectivo',gratis:$('#vG').checked,fecha:val('vF')||today()};
   const usaM=$('#vMsU')&&$('#vMsU').checked?mensActiva(cid,o.fecha,id):null;
+  o.refDesc=!usaM&&!!($('#vRfU')&&$('#vRfU').checked);
+  const kc=cid&&cli(cid);const primerRef=!id&&kc&&kc.refPor&&cli(kc.refPor)&&!db.ventas.some(v=>v.clienteId===cid&&esCorte(v));
   if(usaM){o.mensId=usaM.id;o.monto=0;o.pago='Mensualidad';o.gratis=false}else if(id){const x=db.ventas.find(y=>y.id===id);if(x&&x.mensId){delete x.mensId}}
   const mFiles=$('#vMedia')?[...$('#vMedia').files]:[];
   if(mFiles.length&&!cid){toast('Para guardar la foto, elige o crea el cliente');return}
@@ -645,6 +654,10 @@ function saveVenta(id,citaId){
   save();closeSheet();render();
   const nav=db.inventario.find(i=>i.id==='navajas');
   if(nav&&+nav.stock<=+nav.min)toast(`⚠️ Quedan ${nav.stock} navajas`);
+  if(primerRef){const r=cli(kc.refPor);
+    openSheet(`<h2 class="goldtxt">✅ Venta guardada</h2><div class="card"><b>🎁 ${esc(r.nombre)} ganó ${db.cfg.refPct}% de descuento</b><div class="mut mt">Por recomendar a ${esc(kc.nombre)}. Se aplica solo en su próximo corte.</div></div>
+      ${r.tel?`<button class="btn wa block" onclick="waRef('${cid}');closeSheet()">💬 Avisarle a ${esc(r.nombre.split(' ')[0])}</button>`:''}
+      <button class="btn sec block mt" onclick="closeSheet()">Listo</button>`);return}
   if(!id&&usaM){const k=cli(cid),u=usadosMens(usaM.id);
     openSheet(`<h2 class="goldtxt">✅ Corte de mensualidad</h2><div class="card"><div class="stamps">${'✂️'.repeat(u)+'⚪'.repeat(Math.max(0,usaM.cortes-u))}</div>
       <div class="mut mt">${esc(k.nombre)} lleva ${u} de ${usaM.cortes} · vence ${fmtD(usaM.fin)}</div></div>
@@ -692,6 +705,7 @@ function formCliente(id){
   <label>WhatsApp</label><input id="cT" inputmode="tel" value="${esc(c.tel||'')}" placeholder="9 1234 5678">
   ${'contacts' in navigator&&'ContactsManager' in window?'<button class="btn sec sm mt" onclick="pickContact()">📇 Elegir de contactos</button>':''}
   <label>Cumpleaños</label>${cumpleInputs('cB',c.cumple)}
+  <label>¿Viene recomendado por un cliente?</label>${refSelect('cR',c.refPor,id)}
   <label>Notas (corte preferido, etc.)</label><textarea id="cO">${esc(c.notas||'')}</textarea>
   <button class="btn block mt" onclick="saveCliente('${id||''}')">Guardar</button>
   ${id?`<button class="btn del block mt" onclick="delItem('clientes','${id}')">Eliminar cliente</button>`:''}`);
@@ -699,7 +713,7 @@ function formCliente(id){
 async function pickContact(){try{const[r]=await navigator.contacts.select(['name','tel'],{multiple:false});if(r){if(r.name&&r.name[0])$('#cN').value=r.name[0];if(r.tel&&r.tel[0])$('#cT').value=r.tel[0]}}catch(e){}}
 function saveCliente(id){
   const n=val('cN');if(!n){toast('Falta el nombre');return}
-  const o={nombre:n,tel:val('cT'),cumple:cumpleVal('cB'),notas:val('cO')};
+  const o={nombre:n,tel:val('cT'),cumple:cumpleVal('cB'),notas:val('cO'),refPor:val('cR')};
   if(id)Object.assign(cli(id),o);else db.clientes.push({id:uid(),alta:today(),...o});
   save();closeSheet();render();toast('✅ Cliente guardado');
 }
@@ -714,6 +728,10 @@ function verCliente(id){window._volver=null;
     ${frecuencia(id)&&lv?`<div class="mut mt">${atrasado(id,lv)?`⚠️ Atrasado: lleva ${diffDays(lv,today())} días`:`Próximo corte aprox. ${fmtD(addDays(lv,frecuencia(id)))}`}</div>`:''}</div>
   ${deuda(id)?`<div class="card mt" style="border-color:#5a2a27"><div class="between"><h3 style="margin:0;color:#ffb4ae">💸 Fió</h3><b class="neg">${money(deuda(id))}</b></div>
     <div class="grid2 mt"><button class="btn sm wa" onclick="waFiado('${id}')">💬 Recordar</button><button class="btn sm" onclick="pagarFiado('${id}')">Pagó</button></div></div>`:''}
+  ${c.refPor&&cli(c.refPor)||referidosDe(id).length?`<div class="card"><h3 style="margin:0 0 4px">🤝 Referidos</h3>
+    ${c.refPor&&cli(c.refPor)?`<div class="mut">Lo recomendó <b onclick="verCliente('${c.refPor}')" style="cursor:pointer;color:var(--gold)">${esc(cli(c.refPor).nombre)}</b></div>`:''}
+    ${referidosDe(id).length?`<div class="mut mt">Ha traído ${referidosDe(id).length}: ${referidosDe(id).map(r=>esc(r.nombre.split(' ')[0])).join(', ')}</div>`:''}
+    ${descPend(id)?`<div class="pill gold mt" style="display:inline-block">🎁 ${descPend(id)} descuento(s) de ${db.cfg.refPct}% pendiente(s)</div>`:''}</div>`:''}
   ${cardMens(id)}
   <div class="card mt" ${c.tarjetaTs?`onclick="waSello('${id}')" style="cursor:pointer"`:''}><div class="between"><h3 style="margin:0">Tarjeta ⭐</h3>${c.tarjetaTs?'<span class="pill gold">Toca para enviar 💬</span>':''}</div>${c.tarjetaTs?`<div class="stamps mt">${sellos(visits(id))}</div><div class="mut mt">Desde ${fmtD(dkey(new Date(c.tarjetaTs)))} · ${visits(id)} de ${meta()}</div>
     <div class="grid3 mt"><button class="btn sm wa" onclick="event.stopPropagation();waSello('${id}')">💬 Enviar</button><button class="btn sm sec" onclick="event.stopPropagation();corregirSellos('${id}')">✏️ Corregir</button><button class="btn sm sec" onclick="event.stopPropagation();reiniciarTarjeta('${id}')">Reiniciar</button></div>`
@@ -915,6 +933,84 @@ async function ultimoCorteVenta(){const e=$('#vUlt');if(!e)return;const c=val('v
   if(!m){e.innerHTML='';return}
   e.innerHTML=`<div class="card mt" style="margin-bottom:0" onclick="verMedia('${m.id}')"><div class="between"><h3 style="margin:0">📸 Último corte</h3><span class="mut">${fmtD(m.fecha)}</span></div><div class="mt">${tagMedia(m,'ultimo')}</div><div class="mut mt">¿Lo quiere igual?</div></div>`;pintarMedia(e)}
 
+/* ====================== OTRO INGRESO ======================
+   Plata que entra y no es corte ni producto de la tienda (ej: vendió una silla). Suma a ventas y utilidad de la barbería. */
+function formOtro(id){const v=id?db.ventas.find(x=>x.id===id):{fecha:today(),pago:'Efectivo'};
+  openSheet(`<h2 class="goldtxt">💵 ${id?'Editar ingreso':'Otro ingreso'}</h2>
+  <label>Monto</label><input id="oM" type="number" inputmode="numeric" value="${v.monto||''}" placeholder="0">
+  <label>¿Qué fue?</label><input id="oD" value="${esc(v.servicio||'')}" placeholder="Ej: Venta silla">
+  <label>Pago</label><div class="chips" id="oPg">${MEDIOS.filter(x=>x!=='Fiado').map(x=>`<div class="chip ${x===v.pago?'on':''}" onclick="[...this.parentNode.children].forEach(c=>c.classList.remove('on'));this.classList.add('on')">${x}</div>`).join('')}</div>
+  <label>Fecha</label><input id="oF" type="date" value="${v.fecha}">
+  <button class="btn block mt" id="btnGuardar" data-txt="Guardar" onclick="saveOtro('${id||''}')">Guardar</button>${id?btnBorrar():''}`);setTimeout(()=>$('#oM')&&$('#oM').focus(),250)}
+function saveOtro(id){
+  if(id&&window._borrar){db.ventas=db.ventas.filter(x=>x.id!==id);save();closeSheet();render();toast('🗑️ Ingreso eliminado');return}
+  const m=+val('oM')||0;if(!m){toast('Falta el monto');return}
+  const o={tipo:'otro',servicio:val('oD')||'Otro ingreso',monto:m,propina:0,gratis:false,clienteId:'',pago:($('#oPg .on')||{}).textContent||'Efectivo',fecha:val('oF')||today()};
+  if(id)Object.assign(db.ventas.find(x=>x.id===id),o);else{db.ventas.push({id:uid(),ts:Date.now(),...o});mark('venta')}
+  save();closeSheet();render();toast(`✅ Ingreso ${money(m)} guardado`)}
+
+/* ====================== REFERIDOS ======================
+   c.refPor = id del cliente que lo recomendó. Cuando el referido hace su primer corte, quien lo recomendó gana
+   un descuento (db.cfg.refPct %) para su próximo corte. Se usa marcando la venta con refDesc. */
+const referidosDe=id=>db.clientes.filter(c=>c.refPor===id);
+const ganados=id=>referidosDe(id).filter(r=>db.ventas.some(v=>v.clienteId===r.id&&esCorte(v))).length;
+const descPend=id=>Math.max(0,ganados(id)-db.ventas.filter(v=>v.clienteId===id&&v.refDesc).length);
+const refSelect=(idSel,actual,excepto)=>`<select id="${idSel}"><option value="">— No / nadie —</option>${db.clientes.filter(c=>c.id!==excepto).sort((a,b)=>a.nombre.localeCompare(b.nombre)).map(c=>`<option value="${c.id}" ${c.id===actual?'selected':''}>${esc(c.nombre)}</option>`).join('')}</select>`;
+function chkRef(){const e=$('#vRf');if(!e)return;const cid=val('vC');const ed=$('#btnGuardar').getAttribute('onclick').match(/saveVenta\('([^']*)'/);
+  const vv=ed&&ed[1]?db.ventas.find(v=>v.id===ed[1]):null;const n=cid?descPend(cid)+(vv&&vv.refDesc?1:0):0;
+  if(!n||($('#vMsU')&&$('#vMsU').checked)){e.innerHTML='';return}
+  e.innerHTML=`<div class="card mt" style="margin-bottom:0;border-color:var(--gold)"><label class="flex" style="margin:0"><input type="checkbox" id="vRfU" style="width:22px;height:22px" ${!vv||vv.refDesc?'checked':''} onchange="aplicarRef()">
+    <span><b>🎁 Descuento referido ${db.cfg.refPct}%</b><br><span class="mut">Por recomendar clientes${n>1?` · tiene ${n} descuentos`:''}</span></span></label></div>`;aplicarRef()}
+function aplicarRef(){const on=$('#vRfU')&&$('#vRfU').checked;const ch=$('#vS .on');if(!ch||!$('#vM'))return;
+  $('#vM').value=on?Math.round(+ch.dataset.p*(1-(+db.cfg.refPct||0)/100)):ch.dataset.p}
+function waRef(rid){const r=cli(rid);const c=cli(r.refPor);if(!c)return;
+  wa(c.tel,fill(db.cfg.msgRef,{nombre:c.nombre.split(' ')[0],referido:r.nombre.split(' ')[0],pct:db.cfg.refPct}))}
+
+/* ====================== METAS 2027 ======================
+   Se pueden editar y borrar, pero queda respaldo: cada edición guarda la versión anterior en m.hist y
+   lo borrado pasa a db.metasArch. En Inicio se muestra una meta por día, rotando, para tenerlas presentes. */
+const AÑO_METAS=2027;
+const metasVivas=()=>db.metas.filter(m=>!m.hecha);
+function metaDelDia(){const V=metasVivas();if(!V.length)return null;const k=Math.floor(Date.parse(today())/864e5);
+  return V[(k+(window._metaOff||0))%V.length]}
+function cardMeta(){const m=metaDelDia();
+  if(!db.metas.length)return `<div class="card" style="padding:10px 14px;cursor:pointer" onclick="verMetas()"><div class="between"><span>🎯 <b>Metas ${AÑO_METAS}</b> <span class="mut">· aún no tienes</span></span><span class="pill gold">+ Añadir</span></div></div>`;
+  if(!m)return `<div class="card" style="padding:10px 14px;cursor:pointer" onclick="verMetas()">🎯 <b>¡Cumpliste todas tus metas ${AÑO_METAS}!</b> 👑</div>`;
+  const pc=m.objetivo?Math.min(100,Math.round(m.avance/m.objetivo*100)):0;
+  return `<div class="card" style="padding:10px 14px;cursor:pointer;border-color:var(--gold)" onclick="verMetas()"><div class="between" style="gap:8px">
+    <span style="font-size:13.5px">🎯 <b>${esc(m.texto)}</b></span>${m.objetivo?`<span class="pill gold" style="flex:none">${m.avance}/${m.objetivo}</span>`:''}</div>
+    ${m.objetivo?`<div class="bar mt" style="margin-top:6px"><i style="width:${pc}%"></i></div>`:''}</div>`}
+const EJEMPLOS=['Leer 1 libro al mes durante 2027','Llegar a 120 cortes al mes antes de junio','Ahorrar $200.000 cada mes','Juntar $3.000.000 para la segunda silla antes de diciembre','Subir 3 cortes a Instagram por semana','Entrenar 3 veces por semana'];
+function verMetas(){
+  openSheet(`<h2 class="goldtxt">🎯 Metas ${AÑO_METAS}</h2><div class="mut">Cada día ves una en Inicio, para no olvidarlas.</div>
+  ${db.metas.map(m=>{const pc=m.objetivo?Math.min(100,Math.round(m.avance/m.objetivo*100)):0;return `<div class="card mt" style="margin-bottom:0;${m.hecha?'opacity:.6':''}">
+    <div class="between" style="gap:8px"><b>${m.hecha?'✅ ':''}${esc(m.texto)}</b><button class="btn sm sec" style="flex:none" onclick="formMeta('${m.id}')">✏️</button></div>
+    ${m.objetivo?`<div class="mut mt">${m.avance} de ${m.objetivo} ${esc(m.unidad||'')} · ${pc}%</div><div class="bar mt"><i style="width:${pc}%"></i></div>`:''}
+    ${m.hecha?'':`<div class="grid2 mt">${m.objetivo?`<button class="btn sm" onclick="avanceMeta('${m.id}',1)">+1 ${esc(m.unidad||'')}</button>`:'<span></span>'}<button class="btn sm sec" onclick="cumplirMeta('${m.id}')">✅ Cumplida</button></div>`}</div>`}).join('')}
+  <button class="btn block mt" onclick="formMeta()">+ Añadir meta</button>
+  ${db.metasArch.length?`<div class="mut mt" style="text-align:center">🗄️ ${db.metasArch.length} meta(s) borrada(s) guardadas en respaldo</div>`:''}`)}
+function formMeta(id){const m=id?db.metas.find(x=>x.id===id):{texto:'',objetivo:'',unidad:'',avance:0};
+  openSheet(`<h2 class="goldtxt">${id?'Editar meta':'Nueva meta '+AÑO_METAS}</h2>
+  <div class="card" style="margin-bottom:0"><b>Una buena meta es:</b><div class="mut mt">📏 <b>Medible</b>: tiene un número.<br>🛠️ <b>Accionable</b>: depende de ti.<br>📅 <b>Con plazo</b>: dice para cuándo o cada cuánto.</div>
+    <div class="mt">${EJEMPLOS.map(e=>`<span class="chip" style="display:inline-block;margin:3px 3px 0 0;font-size:12px" onclick="$('#mtT').value=this.textContent">${e}</span>`).join('')}</div></div>
+  <label>Mi meta</label><textarea id="mtT" rows="2" placeholder="Ej: Leer 1 libro al mes durante 2027">${esc(m.texto)}</textarea>
+  <div class="grid2"><div><label>Número a lograr</label><input id="mtO" type="number" inputmode="numeric" value="${m.objetivo||''}" placeholder="Ej: 12"></div><div><label>¿De qué?</label><input id="mtU" value="${esc(m.unidad||'')}" placeholder="Ej: libros"></div></div>
+  ${id?`<label>Avance actual</label><input id="mtA" type="number" inputmode="numeric" value="${m.avance||0}">`:''}
+  <button class="btn block mt" onclick="saveMeta('${id||''}')">Guardar</button>
+  ${id?`<button class="btn del block mt" onclick="borrarMeta('${id}')">Borrar meta</button>`:''}`)}
+function saveMeta(id){const t=val('mtT').trim();if(t.length<8){toast('Escribe la meta completa');return}
+  const o={texto:t,objetivo:Math.max(0,+val('mtO')||0),unidad:val('mtU')};
+  if(!o.objetivo&&!confirm('Tu meta no tiene número. Una meta medible se cumple más. ¿Guardar igual?'))return;
+  if(id){const m=db.metas.find(x=>x.id===id);(m.hist=m.hist||[]).push({texto:m.texto,objetivo:m.objetivo,unidad:m.unidad,avance:m.avance,fecha:today()});
+    Object.assign(m,o,{avance:Math.max(0,+val('mtA')||0)})}
+  else db.metas.push({id:uid(),creada:today(),avance:0,hecha:false,...o});
+  save();render();verMetas();toast('🎯 Meta guardada')}
+function avanceMeta(id,n){const m=db.metas.find(x=>x.id===id);m.avance=Math.max(0,(+m.avance||0)+n);
+  if(m.objetivo&&m.avance>=m.objetivo){m.hecha=true;m.cumplida=today();toast('🏆 ¡Meta cumplida!')}save();render();verMetas()}
+function cumplirMeta(id){if(!confirm('¿Marcar como cumplida?'))return;const m=db.metas.find(x=>x.id===id);m.hecha=true;m.cumplida=today();save();render();verMetas();toast('🏆 ¡Bien ahí!')}
+function borrarMeta(id){if(!confirm('¿Borrar esta meta? Quedará guardada en el respaldo.'))return;
+  const m=db.metas.find(x=>x.id===id);db.metasArch.push({...m,borrada:today()});db.metas=db.metas.filter(x=>x.id!==id);save();render();verMetas()}
+
 /* ====================== MENSUALIDADES ======================
    Plan (db.planes): nombre, precio, cortes incluidos y días de duración. Al activarlo a un cliente se crea
    db.mensualidades {id,clienteId,planId,plan,precio,cortes,inicio,fin,ventaId} y una venta tipo 'mensualidad'
@@ -934,7 +1030,7 @@ function chkMens(){const e=$('#vMs');if(!e)return;const cid=val('vC');const ed=$
   e.innerHTML=`<div class="card mt" style="margin-bottom:0;border-color:var(--gold)"><label class="flex" style="margin:0"><input type="checkbox" id="vMsU" style="width:22px;height:22px" ${on?'checked':''} onchange="usarMens()">
     <span><b>📅 Usar mensualidad (${esc(m.plan)})</b><br><span class="mut">Corte ${u+1} de ${m.cortes} · vence ${fmtD(m.fin)} · no suma plata</span></span></label></div>`;
   if(on&&!vv){const ch=[...document.querySelectorAll('#vS .chip')].find(x=>x.dataset.n===m.plan);if(ch)pickServ(ch)}usarMens()}
-function usarMens(){const on=$('#vMsU')&&$('#vMsU').checked;const pr=$('#vM');if(!pr)return;
+function usarMens(){const on=$('#vMsU')&&$('#vMsU').checked;if($('#vRf')&&on)$('#vRf').innerHTML='';const pr=$('#vM');if(!pr)return;
   pr.closest('.grid2').style.opacity=on?.4:1;pr.disabled=on;$('#vPg').style.display=on?'none':'';$('#vPg').previousElementSibling.style.display=on?'none':''}
 function formMens(cid){const P=db.planes;if(!P.length){toast('Primero crea un plan en Finanzas → Ajustes');return}
   const c=cli(cid);
