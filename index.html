@@ -344,6 +344,9 @@ VIEWS.inicio=()=>{
   const vHoy=db.ventas.filter(v=>v.fecha===t);
   const ingHoy=vHoy.reduce((s,v)=>s+ventaTotal(v),0);
   const RM=resumenMes(ym);const ingMes=RM.ing;const gasMes=RM.ing-RM.util;const MP=mesPrevio(ym),P=MP.R;
+  /* Fiado pendiente de ventas de este mes y de hoy: cuenta como venta, pero todavía no es plata en mano. */
+  const fiaMes=db.ventas.filter(v=>v.pago==='Fiado'&&v.fecha.startsWith(ym)).reduce((s,v)=>s+saldoV(v),0);
+  const fiaHoy=vHoy.filter(v=>v.pago==='Fiado').reduce((s,v)=>s+saldoV(v),0);
   const perMes=monthSum(db.gastos.filter(g=>g.tipo==='personal'),ym,g=>+g.monto);
   const citasHoy=db.citas.filter(c=>c.fecha===t).sort((a,b)=>a.hora.localeCompare(b.hora));
   const s=streak(),hecho=okDay(t);
@@ -361,8 +364,9 @@ VIEWS.inicio=()=>{
   </div>
   <div class="grid2" style="margin-bottom:12px">
     <div class="kpi big"><div class="l">Te queda este mes</div><div class="v ${RM.util-RM.per>=0?'goldtxt':'neg'}">${money(RM.util-RM.per)}</div>
-      <div class="mut">Ventas ${money(ingMes)} − costos ${money(gasMes)} − personales ${money(RM.per)}</div>${delta(RM.util-RM.per,P.util-P.per,MP.txt)}</div>
-    <div class="kpi"><div class="l">Hoy</div><div class="v">${money(ingHoy)}</div><div class="mut">${vHoy.length} venta${vHoy.length===1?'':'s'}</div></div>
+      <div class="mut">Ventas ${money(ingMes)} − costos ${money(gasMes)} − personales ${money(RM.per)}</div>
+      ${fiaMes?`<div class="between mt" style="border-top:1px solid var(--line);padding-top:8px"><span>💵 Sin fiado (plata real)</span><b class="${RM.util-RM.per-fiaMes>=0?'pos':'neg'}">${money(RM.util-RM.per-fiaMes)}</b></div><div class="mut">Fiado de este mes por cobrar: ${money(fiaMes)}</div>`:''}${delta(RM.util-RM.per,P.util-P.per,MP.txt)}</div>
+    <div class="kpi"><div class="l">Hoy</div><div class="v">${money(ingHoy)}</div><div class="mut">${vHoy.length} venta${vHoy.length===1?'':'s'}${fiaHoy?` · sin fiado ${money(ingHoy-fiaHoy)}`:''}</div></div>
     <div class="kpi"><div class="l">✂️ Cortes mes</div><div class="v">${RM.b.n}</div>${delta(RM.b.n,P.b.n,MP.txt)}</div>
     <div class="kpi"><div class="l">Ventas mes</div><div class="v pos">${money(ingMes)}</div>${delta(ingMes,P.ing,MP.txt)}</div>
     <div class="kpi"><div class="l">Costos mes</div><div class="v neg">${money(gasMes)}</div>${delta(gasMes,P.ing-P.util,MP.txt,true)}</div>
