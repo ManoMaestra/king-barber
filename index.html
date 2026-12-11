@@ -397,12 +397,14 @@ VIEWS.agenda=()=>{
   const t=today();sub.agendaDia=sub.agendaDia||t;
   const sel=sub.agendaDia;
   const d0=addDays(t,-1);const tabs=[];
+  /* Pestañas de 14 días desde ayer; cualquier otra fecha se elige con "Ir a fecha" y se agenda sin límite. */
   for(let i=0;i<14;i++){const d=addDays(d0,i);const n=db.citas.filter(c=>c.fecha===d).length;
     tabs.push(`<div class="tab ${d===sel?'on':''}" onclick="sub.agendaDia='${d}';render()">${d===t?'Hoy':fmtD(d)}${n?` · ${n}`:''}</div>`)}
   const list=db.citas.filter(c=>c.fecha===sel).sort((a,b)=>a.hora.localeCompare(b.hora));
   const prox=db.citas.filter(c=>c.fecha>addDays(d0,13)).sort((a,b)=>(a.fecha+a.hora).localeCompare(b.fecha+b.hora));
   return `<div class="between" style="margin-bottom:10px"><h2 class="goldtxt" style="margin:0">Agenda</h2><button class="btn sm" onclick="formCita(null,'${sel}')">+ Agendar</button></div>
   <div class="tabs">${tabs.join('')}</div>
+  <div class="flex" style="gap:8px;margin:-4px 0 10px;align-items:center"><span class="mut" style="white-space:nowrap">📅 Ir a fecha</span><input type="date" value="${sel}" style="margin:0" onchange="if(this.value){sub.agendaDia=this.value;render()}">${sel!==t?`<button class="btn sm sec" style="flex:none" onclick="sub.agendaDia=today();render()">Hoy</button>`:''}</div>
   <div class="card"><h3>${fmtD(sel)}</h3>${list.length?list.map(rowCita).join(''):'<div class="empty">Día libre. Toca “+ Agendar”.</div>'}</div>
   ${prox.length?`<div class="card"><h3>Más adelante</h3>${prox.map(c=>`<div class="row" onclick="formCita('${c.id}')"><div class="main"><b>${esc((cli(c.clienteId)||{}).nombre||'Cliente')}</b><span>${fmtD(c.fecha)} · ${c.hora}</span></div></div>`).join('')}</div>`:''}
   <div class="card"><h3>💡 Agendar desde WhatsApp</h3><div class="mut">Sube una captura del chat o pega el mensaje del cliente (ej: “mañana a las 5”). La app lee el nombre, el día y la hora.</div>
